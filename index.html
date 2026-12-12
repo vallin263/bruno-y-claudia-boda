@@ -313,6 +313,8 @@
         .bus-line:last-child { border-bottom: none; }
         .bus-line-number { font-weight: 600; font-size: 0.78rem; letter-spacing: 2px; text-transform: uppercase; color: var(--charcoal-soft); }
         .bus-line-dest { font-family: var(--font-display); font-style: italic; font-size: 1.1rem; color: var(--charcoal); text-align: right; }
+        .bus-line-place { font-family: var(--font-display); font-style: italic; font-size: clamp(1.05rem, 3.8vw, 1.25rem); color: var(--charcoal); }
+        .bus-line-time { font-family: var(--font-display); font-style: italic; font-size: clamp(1.25rem, 4.6vw, 1.55rem); color: var(--forest); white-space: nowrap; font-variant-numeric: tabular-nums; }
         .bus-note { text-align: center; color: var(--charcoal-soft); font-size: 0.85rem; margin: 4px auto 0; }
 
         /* =================== CONFIRMACION =================== */
@@ -726,8 +728,8 @@
           - Los 3 párrafos de la Historia
 
         DATOS reales que faltan:
-          - Paradas y horarios exactos de las líneas 1, 2 y 3 (destino de
-            ida/vuelta ya confirmado, ver busRoutes)
+          - Punto exacto de recogida de cada autobús (localidades y horarios
+            ya confirmados, ver busTrips / busRoutes)
           - Resto del programa del gran día (cóctel, cena, fiesta, regreso)
 
         Los datos YA confirmados (fecha, lugar, enlaces de mapa, plazo de
@@ -1113,38 +1115,44 @@
         // El acordeón de la sección "Cómo desplazarte" y las opciones del
         // formulario de confirmación se generan automáticamente desde aquí.
         //
-        // Formato: { id, number, formLabel (texto en el formulario), name, returnTo, returnTime (HH:MM), stops: [] }.
-        const busOutbound = { from: "San Vicente de la Barquera", time: "13:30" };
+        // busTrips: los dos trayectos de ida (a la ceremonia y al banquete),
+        // cada uno con sus salidas { from, time (HH:MM) }.
+        const busTrips = [
+            { title: "Ida a la ceremonia", departures: [
+                { from: "Cabezón de la Sal", time: "11:15" },
+                { from: "Trasvía", time: "11:30" }
+            ] },
+            { title: "Ida al banquete", departures: [
+                { from: "San Vicente de la Barquera", time: "13:30" }
+            ] }
+        ];
 
-        // Las tres líneas salen juntas desde San Vicente (ida única) y
-        // regresan cada una a su localidad. Las usa también el formulario.
+        // busRoutes: las tres localidades de regreso. Las usa también el
+        // formulario (formLabel = texto que se guarda en la hoja de cálculo).
+        // Formato: { id, formLabel, shortName e idaNote (textos del desplegable), returnTo, returnTime (HH:MM) }.
         const busRoutes = [
-            { id: "linea-1", number: "Línea 1", formLabel: "Sanvi", name: "Línea 1 · Regreso a San Vicente de la Barquera", returnTo: "San Vicente de la Barquera", returnTime: "01:00", stops: [] },
-            { id: "linea-2", number: "Línea 2", formLabel: "Trasvía", name: "Línea 2 · Regreso a Trasvía", returnTo: "Trasvía", returnTime: "01:00", stops: [] },
-            { id: "linea-3", number: "Línea 3", formLabel: "Cabezón", name: "Línea 3 · Regreso a Cabezón de la Sal", returnTo: "Cabezón de la Sal", returnTime: "01:00", stops: [] }
+            { id: "linea-1", formLabel: "Sanvi", shortName: "San Vicente", idaNote: "salida 13:30", returnTo: "San Vicente de la Barquera", returnTime: "01:00" },
+            { id: "linea-2", formLabel: "Cabezón", shortName: "Cabezón de la Sal", idaNote: "recogida 11:15", returnTo: "Cabezón de la Sal", returnTime: "01:00" },
+            { id: "linea-3", formLabel: "Trasvía", shortName: "Trasvía", idaNote: "recogida 11:30", returnTo: "Trasvía", returnTime: "01:00" }
         ];
 
         function renderBusRoutes() {
             const container = document.getElementById('busRoutesContainer');
-            const returnTime = busRoutes[0] && busRoutes[0].returnTime;
-            container.innerHTML = `
+            const card = (title, rows) => `
                 <div class="bus-card">
-                    <p class="bus-card-eyebrow">Ida única</p>
-                    <p class="bus-card-title">Desde ${escapeHtml(busOutbound.from)}</p>
-                    <p class="bus-card-time">${escapeHtml(busOutbound.time)}h</p>
-                </div>
-                <div class="bus-card">
-                    <p class="bus-card-eyebrow">Regreso</p>
+                    <p class="bus-card-eyebrow">${escapeHtml(title)}</p>
                     <div class="bus-lines">
-                        ${busRoutes.map(r => `
+                        ${rows.map(r => `
                         <div class="bus-line">
-                            <span class="bus-line-number">${escapeHtml(r.number)}</span>
-                            <span class="bus-line-dest">${escapeHtml(r.returnTo)}</span>
+                            <span class="bus-line-place">${escapeHtml(r.place)}</span>
+                            <span class="bus-line-time">${escapeHtml(r.time)}h</span>
                         </div>`).join('')}
                     </div>
-                    ${returnTime ? `<p class="bus-card-time bus-card-time-return">${escapeHtml(returnTime)}h</p>` : ''}
-                </div>
-                <p class="bus-note">También se podrá coger solo de ida o solo de regreso.</p>`;
+                </div>`;
+            container.innerHTML =
+                busTrips.map(t => card(t.title, t.departures.map(d => ({ place: d.from, time: d.time })))).join('') +
+                card('Regreso', busRoutes.map(r => ({ place: r.returnTo, time: r.returnTime }))) + `
+                <p class="bus-note">Al confirmar vuestra asistencia podréis reservar plaza de ida y vuelta o solo de regreso.</p>`;
         }
         renderBusRoutes();
 
@@ -1371,15 +1379,20 @@
             });
         });
 
-        // Autobús: opciones del formulario (ida única o ida y vuelta según la
-        // localidad de regreso, generadas desde busRoutes).
+        // Autobús: opciones del formulario, generadas desde busRoutes
+        // Ida y vuelta por localidad: Cabezón y Trasvía tienen recogida para la
+        // ceremonia; desde San Vicente salen todos juntos al banquete. También
+        // se puede reservar solo la vuelta. A la hoja de cálculo
+        // llega el valor corto ("Ida y vuelta - Sanvi", "Solo vuelta - Trasvía"...).
         const fBusEl = document.getElementById('fBus');
-        const busFormOptions = [
-            { value: 'No necesito autobús', label: 'No necesito autobús' },
-            { value: 'Solo ida', label: 'Solo ida' },
-            ...busRoutes.map(r => ({ value: 'Ida y vuelta - ' + r.formLabel, label: 'Ida y vuelta - ' + r.formLabel }))
+        const busFormGroups = [
+            { label: 'Ida y vuelta', prefix: 'Ida y vuelta', text: r => 'Ida y vuelta · ' + r.shortName + ' (' + r.idaNote + ')' },
+            { label: 'Solo vuelta', prefix: 'Solo vuelta', text: r => 'Solo vuelta a ' + r.shortName }
         ];
-        fBusEl.innerHTML = busFormOptions.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
+        fBusEl.innerHTML = '<option value="No necesito autobús">No necesito autobús</option>' +
+            busFormGroups.map(g => `<optgroup label="${escapeHtml(g.label)}">` +
+                busRoutes.map(r => `<option value="${escapeHtml(g.prefix + ' - ' + r.formLabel)}">${escapeHtml(g.text(r))}</option>`).join('') +
+                '</optgroup>').join('');
 
         // ============= Conexión con Google Sheets =============
         // Cada confirmación se guarda como fila nueva en la hoja "Confirmaciones
