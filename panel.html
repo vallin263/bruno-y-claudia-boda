@@ -299,7 +299,8 @@
         let filtro = 'todos';
 
         // Columnas de la hoja: Fecha, Asistencia, Nombre, Acompanante,
-        // Nombre_Acompanante, Autobus, AutobusSentido, Parada, ParadaHora,
+        // Nombre_Acompanante, Autobus (banquete), AutobusSentido, Parada
+        // (autobús a la ceremonia), ParadaHora,
         // Alergenos, Cancion, Mensaje
         function toGuest(f) {
             const t = v => String(v == null ? '' : v).trim();
@@ -311,6 +312,7 @@
                 nombre: t(f[2]) || 'Sin nombre',
                 acomp: t(f[4]),
                 bus: t(f[5]),
+                busCeremonia: t(f[7]),
                 alergias: t(f[9]),
                 cancion: t(f[10]),
                 mensaje: t(f[11]),
@@ -322,9 +324,9 @@
             ['2026-11-18T21:11:00', 'si', 'Marta Ruiz Solana', 'si', 'Íñigo Pardo', 'Ida y vuelta - Sanvi', '', '', '', 'Celíaca', 'La Bicicleta — Carlos Vives', '¡Qué ganas de veros!'],
             ['2026-11-19T10:02:00', 'si', 'Pablo Gutiérrez', 'no', '', 'Solo ida', '', '', '', '', 'Sarandonga — Lolita', ''],
             ['2026-11-19T13:40:00', 'no', 'Lucía Cobo', 'no', '', 'No necesito autobús', '', '', '', '', '', 'Nos pilla de viaje, un abrazo enorme.'],
-            ['2026-11-20T08:15:00', 'si', 'Andrés Sainz', 'si', 'Carmen Vega', 'Ida y vuelta - Cabezón', '', '', '', 'Alergia a los frutos secos (Carmen)', '', ''],
+            ['2026-11-20T08:15:00', 'si', 'Andrés Sainz', 'si', 'Carmen Vega', 'Ida y vuelta - Cabezón', '', 'Ceremonia - Cabezón 11:15', '', 'Alergia a los frutos secos (Carmen)', '', ''],
             ['2026-11-20T19:33:00', 'si', 'Elena Portilla', 'no', '', 'Ida y vuelta - Trasvía', '', '', '', '', 'Mi Gran Noche — Raphael', 'Sois los mejores.'],
-            ['2026-11-21T12:05:00', 'si', 'Javier Noriega', 'si', 'Sara Lombó', 'No necesito autobús', '', '', '', 'Vegetariana (Sara)', '', '']
+            ['2026-11-21T12:05:00', 'si', 'Javier Noriega', 'si', 'Sara Lombó', 'Solo vuelta - Trasvía', '', 'Ceremonia - Trasvía 11:30', '', 'Vegetariana (Sara)', '', '']
         ];
 
         async function cargar() {
@@ -350,11 +352,14 @@
             const abiertos = new Set([...document.querySelectorAll('.bus[open]')].map(d => d.dataset.bus));
             const buses = new Map();
             si.forEach(g => {
-                if (!g.bus || /^no/i.test(g.bus)) return;
-                if (!buses.has(g.bus)) buses.set(g.bus, []);
-                const lista = buses.get(g.bus);
-                lista.push({ nombre: g.nombre, nota: '' });
-                if (g.conAcomp) lista.push({ nombre: g.acomp || 'Acompañante sin nombre', nota: 'con ' + g.nombre });
+                // Un invitado puede ir en dos: el de la ceremonia y el del banquete.
+                [g.busCeremonia, g.bus].forEach(bus => {
+                    if (!bus || /^no/i.test(bus)) return;
+                    if (!buses.has(bus)) buses.set(bus, []);
+                    const lista = buses.get(bus);
+                    lista.push({ nombre: g.nombre, nota: '' });
+                    if (g.conAcomp) lista.push({ nombre: g.acomp || 'Acompañante sin nombre', nota: 'con ' + g.nombre });
+                });
             });
             const orden = [...buses.entries()].sort((a, b) => a[0].localeCompare(b[0], 'es'));
             $('busGrid').innerHTML = orden.length
@@ -380,7 +385,7 @@
                     <td class="name">${esc(g.nombre)}</td>
                     <td class="state"><span class="pill ${g.asiste ? 'si' : 'no'}">${g.asiste ? 'Viene' : 'No viene'}</span></td>
                     <td data-l="Acompañante">${g.conAcomp ? esc(g.acomp || 'Sí (sin nombre)') : ''}</td>
-                    <td data-l="Autobús">${g.asiste && g.bus && !/^no/i.test(g.bus) ? esc(g.bus) : ''}</td>
+                    <td data-l="Autobús">${g.asiste ? [g.busCeremonia, g.bus].filter(b => b && !/^no/i.test(b)).map(esc).join('<br>') : ''}</td>
                     <td data-l="Alergias">${esc(g.alergias)}</td>
                     <td class="date" data-l="Fecha">${esc(fmtFecha(g.fecha))}</td>
                 </tr>`).join('');

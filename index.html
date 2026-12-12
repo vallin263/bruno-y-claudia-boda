@@ -315,6 +315,8 @@
         .bus-line-dest { font-family: var(--font-display); font-style: italic; font-size: 1.1rem; color: var(--charcoal); text-align: right; }
         .bus-line-place { font-family: var(--font-display); font-style: italic; font-size: clamp(1.05rem, 3.8vw, 1.25rem); color: var(--charcoal); }
         .bus-line-time { font-family: var(--font-display); font-style: italic; font-size: clamp(1.25rem, 4.6vw, 1.55rem); color: var(--forest); white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .bus-line-place small { display: block; font-family: var(--font-body, inherit); font-style: normal; font-weight: 600; font-size: 0.68rem; letter-spacing: 2px; text-transform: uppercase; color: var(--charcoal-soft); margin-bottom: 2px; }
+        .f-hint { color: var(--charcoal-soft); font-size: 0.82rem; margin: -2px 0 8px; }
         .bus-note { text-align: center; color: var(--charcoal-soft); font-size: 0.85rem; margin: 4px auto 0; }
 
         /* =================== CONFIRMACION =================== */
@@ -729,7 +731,7 @@
 
         DATOS reales que faltan:
           - Punto exacto de recogida de cada autobús (localidades y horarios
-            ya confirmados, ver busTrips / busRoutes)
+            ya confirmados, ver busCeremony / busBanquet / busRoutes)
           - Resto del programa del gran día (cóctel, cena, fiesta, regreso)
 
         Los datos YA confirmados (fecha, lugar, enlaces de mapa, plazo de
@@ -993,11 +995,21 @@
                             <input type="text" id="fAcompNombre" name="Nombre_Acompanante" autocomplete="name">
                         </div>
 
+                        <!-- Autobús a la ceremonia: opciones generadas desde busCeremony.
+                             Se guarda en la columna "Parada" de la hoja. -->
                         <div class="f-row">
-                            <label for="fBus">Autobús</label>
-                            <!-- Opciones generadas desde busRoutes -->
+                            <label for="fBusCeremonia">Autobús a la ceremonia</label>
+                            <p class="f-hint">Recogida en Cabezón de la Sal y en Trasvía.</p>
+                            <select id="fBusCeremonia" name="Parada">
+                                <option value="">No necesito autobús</option>
+                            </select>
+                        </div>
+                        <!-- Autobús al banquete: opciones generadas desde busRoutes -->
+                        <div class="f-row">
+                            <label for="fBus">Autobús al banquete</label>
+                            <p class="f-hint" id="fBusHint"></p>
                             <select id="fBus" name="Autobus">
-                                <option value="no">No necesito autobús</option>
+                                <option value="No necesito autobús">No necesito autobús</option>
                             </select>
                         </div>
                         <div class="f-row">
@@ -1115,26 +1127,24 @@
         // El acordeón de la sección "Cómo desplazarte" y las opciones del
         // formulario de confirmación se generan automáticamente desde aquí.
         //
-        // busTrips: los dos trayectos de ida (a la ceremonia y al banquete),
-        // cada uno con sus salidas { from, time (HH:MM) }.
-        const busTrips = [
-            { title: "Ida a la ceremonia", departures: [
-                { from: "Cabezón de la Sal", time: "11:15" },
-                { from: "Trasvía", time: "11:30" }
-            ] },
-            { title: "Ida al banquete", departures: [
-                { from: "San Vicente de la Barquera", time: "13:30" }
-            ] }
+        // busCeremony: recogidas para ir a la ceremonia { from, formLabel, time (HH:MM) }.
+        const busCeremony = [
+            { from: "Cabezón de la Sal", formLabel: "Cabezón", time: "11:15" },
+            { from: "Trasvía", formLabel: "Trasvía", time: "11:30" }
         ];
 
-        // busRoutes: las tres localidades de regreso. Las usa también el
-        // formulario (formLabel = texto que se guarda en la hoja de cálculo).
-        // Formato: { id, formLabel, shortName e idaNote (textos del desplegable), returnTo, returnTime (HH:MM) }.
+        // busBanquet: salida única hacia el banquete, tras la ceremonia.
+        const busBanquet = { from: "San Vicente de la Barquera", shortName: "San Vicente", time: "13:30" };
+
+        // busRoutes: las tres localidades de regreso desde el banquete. Las usa
+        // también el formulario (formLabel = texto que se guarda en la hoja).
+        // Formato: { id, formLabel, shortName (texto del desplegable), returnTo, returnTime (HH:MM) }.
         const busRoutes = [
-            { id: "linea-1", formLabel: "Sanvi", shortName: "San Vicente", idaNote: "salida 13:30", returnTo: "San Vicente de la Barquera", returnTime: "01:00" },
-            { id: "linea-2", formLabel: "Cabezón", shortName: "Cabezón de la Sal", idaNote: "recogida 11:15", returnTo: "Cabezón de la Sal", returnTime: "01:00" },
-            { id: "linea-3", formLabel: "Trasvía", shortName: "Trasvía", idaNote: "recogida 11:30", returnTo: "Trasvía", returnTime: "01:00" }
+            { id: "linea-1", formLabel: "Sanvi", shortName: "San Vicente", returnTo: "San Vicente de la Barquera", returnTime: "01:00" },
+            { id: "linea-2", formLabel: "Cabezón", shortName: "Cabezón de la Sal", returnTo: "Cabezón de la Sal", returnTime: "01:00" },
+            { id: "linea-3", formLabel: "Trasvía", shortName: "Trasvía", returnTo: "Trasvía", returnTime: "01:00" }
         ];
+        const busReturnTime = busRoutes[0].returnTime;
 
         function renderBusRoutes() {
             const container = document.getElementById('busRoutesContainer');
@@ -1144,15 +1154,18 @@
                     <div class="bus-lines">
                         ${rows.map(r => `
                         <div class="bus-line">
-                            <span class="bus-line-place">${escapeHtml(r.place)}</span>
+                            <span class="bus-line-place"><small>${escapeHtml(r.kind)}</small>${escapeHtml(r.place)}</span>
                             <span class="bus-line-time">${escapeHtml(r.time)}h</span>
                         </div>`).join('')}
                     </div>
                 </div>`;
             container.innerHTML =
-                busTrips.map(t => card(t.title, t.departures.map(d => ({ place: d.from, time: d.time })))).join('') +
-                card('Regreso', busRoutes.map(r => ({ place: r.returnTo, time: r.returnTime }))) + `
-                <p class="bus-note">Al confirmar vuestra asistencia podréis reservar plaza de ida y vuelta o solo de regreso.</p>`;
+                card('Ceremonia', busCeremony.map(c => ({ kind: 'Recogida', place: c.from, time: c.time }))) +
+                card('Banquete', [
+                    { kind: 'Salida', place: busBanquet.from, time: busBanquet.time },
+                    { kind: 'Regreso', place: busRoutes.map(r => r.shortName).join(' · '), time: busReturnTime }
+                ]) + `
+                <p class="bus-note">Al confirmar vuestra asistencia podréis reservar plaza en cada trayecto.</p>`;
         }
         renderBusRoutes();
 
@@ -1379,15 +1392,19 @@
             });
         });
 
-        // Autobús: opciones del formulario, generadas desde busRoutes
-        // Ida y vuelta por localidad: Cabezón y Trasvía tienen recogida para la
-        // ceremonia; desde San Vicente salen todos juntos al banquete. También
-        // se puede reservar solo la vuelta. A la hoja de cálculo
-        // llega el valor corto ("Ida y vuelta - Sanvi", "Solo vuelta - Trasvía"...).
+        // Autobús a la ceremonia: una opción por recogida (busCeremony).
+        document.getElementById('fBusCeremonia').innerHTML = '<option value="">No necesito autobús</option>' +
+            busCeremony.map(c => `<option value="${escapeHtml('Ceremonia - ' + c.formLabel + ' ' + c.time)}">${escapeHtml('Recogida en ' + c.from + ' · ' + c.time + 'h')}</option>`).join('');
+
+        // Autobús al banquete: sale de San Vicente y cada invitado elige a qué
+        // localidad regresa (o solo el regreso). A la hoja de cálculo llega el
+        // valor corto ("Ida y vuelta - Sanvi", "Solo vuelta - Trasvía"...).
+        document.getElementById('fBusHint').textContent =
+            'Salida de ' + busBanquet.shortName + ' a las ' + busBanquet.time + 'h · regreso a la ' + busReturnTime + 'h.';
         const fBusEl = document.getElementById('fBus');
         const busFormGroups = [
-            { label: 'Ida y vuelta', prefix: 'Ida y vuelta', text: r => 'Ida y vuelta · ' + r.shortName + ' (' + r.idaNote + ')' },
-            { label: 'Solo vuelta', prefix: 'Solo vuelta', text: r => 'Solo vuelta a ' + r.shortName }
+            { label: 'Ida y vuelta', prefix: 'Ida y vuelta', text: r => 'Ida y vuelta · regreso a ' + r.shortName },
+            { label: 'Solo vuelta', prefix: 'Solo vuelta', text: r => 'Solo vuelta · regreso a ' + r.shortName }
         ];
         fBusEl.innerHTML = '<option value="No necesito autobús">No necesito autobús</option>' +
             busFormGroups.map(g => `<optgroup label="${escapeHtml(g.label)}">` +
