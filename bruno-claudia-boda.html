@@ -339,6 +339,15 @@
         .radio-option { display: flex; align-items: center; gap: 8px; font-size: 0.98rem; cursor: pointer; }
         .radio-option input { width: 17px; height: 17px; accent-color: var(--terracotta); }
         .f-hidden { display: none; }
+        /* Acompañantes: una fila por persona (nombre + adulto/niño), generadas por JS */
+        .companion-item { display: grid; grid-template-columns: minmax(0, 1fr) auto 34px; gap: 14px; align-items: end; margin-bottom: 12px; }
+        .f-row .companion-item select { width: auto; }
+        .companion-remove { width: 34px; height: 34px; border: 1px solid var(--stone); border-radius: 50%; background: transparent; color: var(--charcoal-soft); font-size: 1.15rem; line-height: 1; cursor: pointer; transition: border-color 0.25s ease, color 0.25s ease; }
+        .companion-remove:hover, .companion-remove:focus-visible { border-color: var(--terracotta); color: var(--terracotta); }
+        .companion-item:only-child .companion-remove { visibility: hidden; }
+        .companion-add { margin-top: 6px; padding: 6px 0; border: none; background: none; cursor: pointer; font-family: var(--font-body); font-weight: 600; font-size: 0.74rem; letter-spacing: 2px; text-transform: uppercase; color: var(--terracotta); border-bottom: 1px solid currentColor; }
+        .companion-add:hover, .companion-add:focus-visible { color: var(--forest); }
+        .companion-add[hidden] { display: none; }
         .btn-submit { width: 100%; justify-content: center; margin-top: 6px; }
         .form-status { margin-top: 18px; text-align: center; font-size: 0.92rem; min-height: 1.4em; }
         .form-status.success { color: var(--forest); font-family: var(--font-display); font-style: italic; font-size: 1.2rem; }
@@ -983,16 +992,22 @@
                         </div>
 
                         <div class="f-row">
-                            <span class="f-legend" id="acomp-legend">¿Vienes con acompañante?</span>
+                            <span class="f-legend" id="acomp-legend">¿Vienes acompañado/a?</span>
                             <div class="radio-group" role="radiogroup" aria-labelledby="acomp-legend">
                                 <label class="radio-option"><input type="radio" name="Acompanante" value="no" checked> No, voy solo/a</label>
                                 <label class="radio-option"><input type="radio" name="Acompanante" value="si"> Sí, vengo acompañado/a</label>
                             </div>
                         </div>
 
+                        <!-- Acompañantes: tantas filas como personas (pareja, hijos...).
+                             Los nombres se envían juntos en "Nombre_Acompanante",
+                             separados por "; " y con "(niño/a)" detrás de los menores. -->
                         <div class="f-row f-hidden" id="companionRow">
-                            <label for="fAcompNombre">Nombre del acompañante</label>
-                            <input type="text" id="fAcompNombre" name="Nombre_Acompanante" autocomplete="name">
+                            <span class="f-legend" id="companions-legend">Acompañantes</span>
+                            <p class="f-hint">Añade a cada persona que venga contigo, también a los niños.</p>
+                            <div id="companionList" role="group" aria-labelledby="companions-legend"></div>
+                            <button type="button" class="companion-add" id="companionAdd">+ Añadir otro acompañante</button>
+                            <input type="hidden" id="fAcompNombre" name="Nombre_Acompanante">
                         </div>
 
                         <!-- Autobús a la ceremonia: opciones generadas desde busCeremony.
@@ -1386,6 +1401,44 @@
             attendingFields.style.display = e.target.value === 'no' ? 'none' : 'block';
         }));
 
+        // Acompañantes: lista de filas (nombre + adulto/niño) que el invitado
+        // puede ampliar. Al enviar se resumen en el campo oculto
+        // "Nombre_Acompanante": "Carmen Vega; Lucas Sainz (niño/a)".
+        const MAX_COMPANIONS = 8;
+        const companionList = document.getElementById('companionList');
+        const companionAdd = document.getElementById('companionAdd');
+
+        function addCompanion(focus) {
+            const n = companionList.children.length + 1;
+            if (n > MAX_COMPANIONS) return;
+            const item = document.createElement('div');
+            item.className = 'companion-item';
+            item.innerHTML = `
+                <input type="text" class="companion-name" placeholder="Nombre y apellidos" aria-label="Nombre y apellidos del acompañante" autocomplete="off">
+                <select class="companion-type" aria-label="Adulto o niño">
+                    <option value="">Adulto</option>
+                    <option value="niño/a">Niño/a</option>
+                </select>
+                <button type="button" class="companion-remove" aria-label="Quitar acompañante">&times;</button>`;
+            item.querySelector('.companion-remove').addEventListener('click', () => {
+                item.remove();
+                companionAdd.hidden = false;
+            });
+            companionList.appendChild(item);
+            companionAdd.hidden = companionList.children.length >= MAX_COMPANIONS;
+            if (focus) item.querySelector('.companion-name').focus();
+        }
+        companionAdd.addEventListener('click', () => addCompanion(true));
+        addCompanion(false);
+
+        function companionsSummary() {
+            return [...companionList.children].map(item => {
+                const name = item.querySelector('.companion-name').value.trim().replace(/;/g, ',');
+                const type = item.querySelector('.companion-type').value;
+                return name ? name + (type ? ' (' + type + ')' : '') : '';
+            }).filter(Boolean).join('; ');
+        }
+
         document.querySelectorAll('input[name="Acompanante"]').forEach(r => {
             r.addEventListener('change', (e) => {
                 document.getElementById('companionRow').classList.toggle('f-hidden', e.target.value !== 'si');
@@ -1440,6 +1493,10 @@
                     return;
                 }
             }
+
+            // Solo se envían acompañantes si viene y ha marcado que viene acompañado/a.
+            document.getElementById('fAcompNombre').value =
+                asistencia === 'si' && weddingForm.elements['Acompanante'].value === 'si' ? companionsSummary() : '';
 
             formSubmitted = true;
             const b = document.getElementById('submitBtn');
